@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Website Builder</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { min-height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div class="flex flex-1">
+        <!-- Sidebar -->
+        <div class="w-64 bg-gray-100 flex flex-col flex-shrink-0">
+            <button id="newProject" class="bg-blue-500 text-white p-4 w-full text-left font-medium hover:bg-blue-600">+ New Project</button>
+            <ul id="projectList" class="flex-1 overflow-y-auto p-2 space-y-1">
+                <!-- Dynamic project list -->
+            </ul>
+            <button id="settingsBtn" class="p-4 text-gray-500 self-center hover:text-gray-700 m-2">⚙️</button>
+        </div>
+
+        <!-- Main Content -->
+        <div class="flex-1 flex flex-col overflow-hidden">
+            <!-- Header -->
+            <header class="bg-white border-b border-gray-200 p-4 flex items-center justify-between flex-shrink-0">
+                <div class="flex items-center space-x-2">
+                    <span class="text-red-500">🔴</span>
+                    <span class="text-yellow-500">🟡</span>
+                    <span class="text-green-500">🟢</span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <button id="previewBtn" class="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600">Preview</button>
+                    <button id="codeBtn" class="px-4 py-2 bg-gray-200 text-gray-700 rounded hover:bg-gray-300">Code</button>
+                    <button id="downloadBtn" class="px-4 py-2 bg-green-500 text-white rounded hover:bg-green-600">Download</button>
+                </div>
+            </header>
+
+            <!-- Content Area -->
+            <div class="flex-1 overflow-auto bg-white">
+                <!-- Preview View -->
+                <div id="preview" class="w-full h-full">
+                    <iframe id="previewFrame" class="w-full h-full border-0"></iframe>
+                </div>
+                <!-- Code View -->
+                <div id="codeView" class="hidden p-4">
+                    <pre class="bg-gray-100 p-4 rounded overflow-auto"><code id="codeContent" class="text-sm"></code></pre>
+                </div>
+            </div>
+
+            <!-- Footer -->
+            <footer class="bg-white border-t border-gray-200 p-4 flex-shrink-0">
+                <div class="flex space-x-2">
+                    <textarea id="input" class="flex-1 p-3 border border-gray-300 rounded-md resize-none focus:outline-none focus:ring-2 focus:ring-blue-500" rows="3" placeholder="Describe your website..."></textarea>
+                    <button id="sendBtn" class="bg-blue-500 text-white px-6 py-3 rounded-md hover:bg-blue-600 flex-shrink-0">Send</button>
+                </div>
+            </footer>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+        <div class="bg-white p-6 rounded-lg w-full max-w-md">
+            <h2 class="text-xl font-semibold mb-4">Settings</h2>
+            <form id="settingsForm" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">API URL</label>
+                    <input type="url" id="apiUrl" class="w-full p-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" value="https://openrouter.ai/api/v1/chat/completions">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">API Key</label>
+                    <input type="password" id="apiKey" class="w-full p-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Model ID</label>
+                    <input type="text" id="modelId" class="w-full p-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" value="deepseek/deepseek-r1:free">
+                </div>
+                <div class="flex justify-end space-x-2 pt-4">
+                    <button type="button" id="cancelSettings" class="px-4 py-2 text-gray-600 bg-gray-200 rounded-md hover:bg-gray-300">Cancel</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        const SYSTEM_PROMPT = "You are a web developer. Output ONLY raw HTML code for the website based on the user's description. Do not include any explanations or markdown. The HTML should be a complete, single-file index.html with Tailwind CSS via CDN if needed.";
+
+        let projects = JSON.parse(localStorage.getItem('projects')) || [{ name: 'Untitled', messages: [] }];
+        let currentProjectIndex = parseInt(localStorage.getItem('currentProjectIndex')) || 0;
+        let settings = JSON.parse(localStorage.getItem('settings')) || {
+            apiUrl: 'https://openrouter.ai/api/v1/chat/completions',
+            apiKey: '',
+            modelId: 'deepseek/deepseek-r1:free'
+        };
+
+        function saveData() {
+            localStorage.setItem('projects', JSON.stringify(projects));
+            localStorage.setItem('currentProjectIndex', currentProjectIndex.toString());
+            localStorage.setItem('settings', JSON.stringify(settings));
+        }
+
+        function loadProject(index) {
+            currentProjectIndex = index;
+            renderProjectList();
+            renderChat();
+            saveData();
+        }
+
+        function renderProjectList() {
+            const ul = document.getElementById('projectList');
+            ul.innerHTML = projects.map((p, i) => 
+                `<li class="p-3 cursor-pointer rounded hover:bg-gray-200 \( {i === currentProjectIndex ? 'bg-blue-100 font-medium' : ''}" onclick="loadProject( \){i})">${p.name}</li>`
+            ).join('');
+        }
+
+        function renderChat() {
+            const project = projects[currentProjectIndex];
+            const lastAssistant = project.messages.findLast(m => m.role === 'assistant');
+            const htmlContent = lastAssistant ? lastAssistant.content : '<h1 class="text-2xl font-bold text-gray-600">Describe your website to generate it.</h1>';
+            document.getElementById('previewFrame').srcdoc = htmlContent;
+            document.getElementById('codeContent').textContent = htmlContent;
+        }
+
+        let isPreview = true;
+        function toggleView(mode) {
+            isPreview = mode === 'preview';
+            document.getElementById('preview').classList.toggle('hidden', !isPreview);
+            document.getElementById('codeView').classList.toggle('hidden', isPreview);
+            document.getElementById('previewBtn').classList.toggle('bg-blue-500', isPreview);
+            document.getElementById('previewBtn').classList.toggle('bg-gray-200', !isPreview);
+            document.getElementById('previewBtn').classList.toggle('text-white', isPreview);
+            document.getElementById('previewBtn').classList.toggle('text-gray-700', !isPreview);
+            document.getElementById('codeBtn').classList.toggle('bg-blue-500', !isPreview);
+            document.getElementById('codeBtn').classList.toggle('bg-gray-200', isPreview);
+            document.getElementById('codeBtn').classList.toggle('text-white', !isPreview);
+            document.getElementById('codeBtn').classList.toggle('text-gray-700', isPreview);
+        }
+
+        // Event Listeners
+        document.getElementById('previewBtn').onclick = () => toggleView('preview');
+        document.getElementById('codeBtn').onclick = () => toggleView('code');
+
+        document.getElementById('downloadBtn').onclick = () => {
+            const project = projects[currentProjectIndex];
+            const lastAssistant = project.messages.findLast(m => m.role === 'assistant');
+            const htmlContent = lastAssistant ? lastAssistant.content : '';
+            if (!htmlContent) {
+                alert('No HTML content to download. Generate a website first.');
+                return;
+            }
+            const blob = new Blob([htmlContent], { type: 'text/html' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'index.html';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        };
+
+        document.getElementById('newProject').onclick = () => {
+            const name = prompt('Project name:') || `Untitled ${projects.length + 1}`;
+            projects.push({ name, messages: [] });
+            currentProjectIndex = projects.length - 1;
+            renderProjectList();
+            renderChat();
+            saveData();
+        };
+
+        // Settings Modal
+        const modal = document.getElementById('settingsModal');
+        document.getElementById('settingsBtn').onclick = () => {
+            document.getElementById('apiUrl').value = settings.apiUrl;
+            document.getElementById('apiKey').value = settings.apiKey;
+            document.getElementById('modelId').value = settings.modelId;
+            modal.classList.remove('hidden');
+        };
+
+        document.getElementById('settingsForm').onsubmit = (e) => {
+            e.preventDefault();
+            settings.apiUrl = document.getElementById('apiUrl').value;
+            settings.apiKey = document.getElementById('apiKey').value;
+            settings.modelId = document.getElementById('modelId').value;
+            saveData();
+            modal.classList.add('hidden');
+        };
+
+        document.getElementById('cancelSettings').onclick = () => {
+            modal.classList.add('hidden');
+        };
+
+        modal.onclick = (e) => {
+            if (e.target === modal) modal.classList.add('hidden');
+        };
+
+        // Send Message
+        document.getElementById('sendBtn').onclick = async () => {
+            const input = document.getElementById('input');
+            const userMsg = input.value.trim();
+            if (!userMsg) return;
+            if (!settings.apiKey) {
+                alert('Please set your API Key in Settings.');
+                return;
+            }
+
+            const project = projects[currentProjectIndex];
+            project.messages.push({ role: 'user', content: userMsg });
+            input.value = '';
+            saveData();
+            renderChat(); // Update with placeholder if needed
+
+            const messages = [{ role: 'system', content: SYSTEM_PROMPT }, ...project.messages];
+
+            try {
+                const response = await fetch(settings.apiUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${settings.apiKey}`
+                    },
+                    body: JSON.stringify({
+                        model: settings.modelId,
+                        messages,
+                        max_tokens: 4096,
+                        temperature: 0.7
+                    })
+                });
+
+                const text = await response.text();
+                if (!response.ok) {
+                    alert("API Error: " + text);
+                    return;
+                }
+
+                const data = JSON.parse(text);
+                if (!data.choices || !data.choices[0]) {
+                    alert("Invalid API response.");
+                    return;
+                }
+
+                const assistantMsg = data.choices[0].message.content;
+                project.messages.push({ role: 'assistant', content: assistantMsg });
+                saveData();
+                renderChat();
+            } catch (err) {
+                alert("Error: " + err.message);
+            }
+        };
+
+        // Initialization
+        if (currentProjectIndex >= projects.length) {
+            currentProjectIndex = 0;
+            saveData();
+        }
+        toggleView('preview');
+        renderProjectList();
+        renderChat();
+    </script>
+</body>
+</html>
